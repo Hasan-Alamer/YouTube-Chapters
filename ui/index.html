@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>YouTube Chapters</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #e9edf1; --panel: #ffffff; --line: #d3dae2;
+  --ink: #17202b; --soft: #566374; --accent: #c2182b; --on-accent: #fff; --mark: #c2182b;
+  --rest: #aab5c2; --warn-bg: #fff3d6; --warn: #6b4a00; --bad: #a81224; --good: #13693f;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12171d; --panel: #1b222b; --line: #3a4858;
+    --ink: #edf1f5; --soft: #a3b0bf; --accent: #cf2f42; --on-accent: #fff; --mark: #ff7c8a;
+    --rest: #55657a; --warn-bg: #3a2f14; --warn: #f3d48a; --bad: #ff8b98; --good: #6fd3a0;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; height: 100vh; background: var(--bg); color: var(--ink); display: grid;
+  grid-template-rows: auto 1fr auto; font: 16px/1.6 "Segoe UI", Tahoma, sans-serif; }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 7px 16px; white-space: nowrap; }
+button:hover:not(:disabled) { border-color: var(--soft); }
+button:disabled { opacity: .5; cursor: default; }
+button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+button.link { border: 0; background: none; padding: 2px 0; text-decoration: underline; text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type=text], input[type=number], textarea, select { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 11px; }
+/* الأسماء تنقرأ باتجاه لغتها، والمحاذاة تتبع لغة البرنامج */
+input[type=text], textarea, #desc { unicode-bidi: plaintext; text-align: right; }
+[dir=ltr] :is(input[type=text], textarea, #desc) { text-align: left; }
+textarea { resize: vertical; display: block; }
+h1 { font-size: 24px; line-height: 1.35; margin: 0 0 4px; }
+p { margin: 0; }
+.soft { color: var(--soft); }
+.gap { flex: 1; }
+.num { font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
+
+/* الخطوات الثلاث */
+header { background: var(--panel); border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 12px 24px; }
+#steps { grid-column: 2; display: flex; align-items: center; list-style: none; margin: 0; padding: 0; }
+#steps li { display: flex; align-items: center; }
+#steps li + li::before { content: ""; width: 34px; height: 2px; background: var(--line); margin: 0 6px; }
+#steps button { border: 0; background: none; display: flex; gap: 9px; align-items: center; padding: 4px 6px; color: var(--soft); opacity: 1; }
+#steps b, #guide .head b { width: 30px; height: 30px; flex: none; border-radius: 50%; border: 2px solid var(--rest); display: grid; place-items: center; font-size: 15px; }
+#steps .now { color: var(--ink); font-weight: 600; }
+#steps .now b, #guide .now .head b { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+#steps .past b, #guide .past .head b { border-color: var(--good); color: var(--good); }
+#lang { grid-column: 3; justify-self: end; }
+
+main { overflow-y: auto; padding: 24px; }
+.page { max-width: 940px; margin: 0 auto; min-height: 100%; display: flex; flex-direction: column; }
+#page-1 > .soft { margin-bottom: 16px; }
+footer { background: var(--panel); border-top: 1px solid var(--line); padding: 12px 24px; display: flex; gap: 16px; align-items: center; }
+#status, #error { flex: 1; text-align: end; }
+#error { color: var(--bad); font-weight: 600; overflow-wrap: anywhere; }
+#go, #back { font-size: 17px; padding: 10px 28px; }
+
+/* 1 */
+#empty { flex: 1; min-height: 300px; border: 2px dashed var(--rest); border-radius: 14px; background: var(--panel); display: grid; place-content: center; justify-items: center; gap: 10px; }
+#empty strong { font-size: 21px; }
+#empty button { font-size: 17px; padding: 10px 26px; }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+#bar { display: flex; gap: 3px; height: 10px; direction: ltr; margin: 12px 0 14px; }
+#bar i { background: var(--rest); min-width: 2px; border-radius: 2px; }
+#bar i.on { background: var(--accent); }
+#list { list-style: none; margin: 0; padding: 0; }
+#list li { display: grid; grid-template-columns: 22px 72px 1fr auto auto; gap: 12px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 9px 12px; margin-bottom: 7px; }
+#list li.on { border-color: var(--accent); }
+#list li.drag { opacity: .4; }
+.grip { cursor: grab; color: var(--soft); user-select: none; }
+.start { color: var(--mark); font-weight: 600; text-align: center; }
+.meta { color: var(--soft); font-size: 13.5px; margin-top: 3px; padding-inline: 2px; }
+.row-btns { display: flex; gap: 4px; }
+.row-btns button { padding: 3px 10px; }
+
+/* 2 */
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+#page-2 .cols { margin-top: 14px; }
+.field { margin-bottom: 18px; }
+.name { display: block; font-weight: 600; margin-bottom: 5px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
+#desc { white-space: pre-wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 11px 14px; min-height: 60px; max-height: 260px; overflow-y: auto; font: inherit; font-size: 15px; margin: 0 0 14px; user-select: text; overflow-wrap: anywhere; }
+.note { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 10px 14px; margin-bottom: 10px; font-size: 15px; }
+
+/* الانتظار والنهاية */
+.center { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 12px; }
+#pct { font-size: 52px; font-weight: 600; line-height: 1.1; }
+progress { width: min(520px, 100%); height: 14px; accent-color: var(--accent); }
+
+/* 3 */
+.file { display: flex; gap: 14px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 9px 16px; margin: 10px 0 18px; overflow-wrap: anywhere; }
+.good { color: var(--good); font-weight: 600; }
+.file .good { white-space: nowrap; }
+.who { border: 0; margin: 0 0 18px; padding: 0; }
+.who legend { font-weight: 600; font-size: 18px; padding: 0; margin-bottom: 8px; }
+.who div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.who label { background: var(--panel); border: 2px solid var(--line); border-radius: 10px; padding: 10px 15px; cursor: pointer; display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-items: center; }
+.who label:has(:checked) { border-color: var(--accent); }
+.who label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.who input { grid-row: 1 / 3; width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
+.who b { font-size: 17px; line-height: 1.4; }
+.who small { color: var(--soft); font-size: 14px; }
+#guide { list-style: none; margin: 0 0 14px; padding: 0; }
+#guide li { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; }
+#guide .head { width: 100%; border: 0; background: none; display: flex; gap: 12px; align-items: center; text-align: start; padding: 9px 15px; color: var(--soft); white-space: normal; }
+#guide li.now { border: 2px solid var(--accent); }
+#guide .now .head { color: var(--ink); font-weight: 600; font-size: 17px; }
+#guide .body { display: none; padding: 0 15px 15px; padding-inline-start: 57px; }
+#guide .now .body { display: block; }
+.btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 11px; align-items: center; }
+#auto { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin-bottom: 14px; }
+#auto ol { margin: 6px 0 4px; padding-inline-start: 24px; }
+.inline { display: flex; gap: 8px; }
+.check { display: flex; gap: 9px; align-items: center; margin-top: 6px; font-weight: 600; }
+</style>
+</head>
+<body>
+
+<header>
+  <ol id="steps">
+    <li><button data-go="1"><b></b><span data-t="step1"></span></button></li>
+    <li><button data-go="2"><b></b><span data-t="step2"></span></button></li>
+    <li><button data-go="3"><b></b><span data-t="step3"></span></button></li>
+  </ol>
+  <button id="lang" data-t="other"></button>
+</header>
+
+<main>
+  <section class="page" id="page-1">
+    <h1 data-t="h1"></h1><p class="soft" data-t="p1"></p>
+    <div id="failed" class="note" hidden></div>
+    <div id="dupes" class="note" role="status" hidden><span></span> <button class="link" id="add-again" data-t="addAgain"></button></div>
+    <div id="empty">
+      <strong data-t="drop"></strong><span class="soft" data-t="or"></span>
+      <button class="main" data-pick data-t="pick"></button>
+    </div>
+    <div id="files" hidden>
+      <div class="tools">
+        <button data-pick data-t="more"></button><span class="gap"></span>
+        <span class="soft" data-t="sort"></span>
+        <button data-sort="name" data-t="byName"></button><button data-sort="date" data-t="byDate"></button>
+        <button id="clear" data-t="clear"></button>
+      </div>
+      <p class="soft" data-t="tip"></p>
+      <div id="bar" aria-hidden="true"></div>
+      <ol id="list"></ol>
+    </div>
+  </section>
+
+  <section class="page" id="page-2" hidden>
+    <h1 data-t="h2"></h1>
+    <div class="cols">
+      <div>
+        <div class="field"><label class="name" for="title" data-t="title"></label><input type="text" id="title" maxlength="100"></div>
+        <div class="field pair" id="photo-options">
+          <div><label class="name" for="seconds" data-t="seconds"></label><input type="number" id="seconds" min="1" max="60" step="0.5" value="3"></div>
+          <div id="size-box"><label class="name" for="photo-size" data-t="photoSize"></label><select id="photo-size"><option value="full" data-t="full"></option><option value="same" data-t="same"></option></select></div>
+        </div>
+        <div class="field"><label class="name" for="extra" data-t="extra"></label><textarea id="extra" rows="3"></textarea></div>
+      </div>
+      <div>
+        <span class="name" data-t="descTitle"></span>
+        <pre id="desc" tabindex="0"></pre>
+        <div id="notes"></div>
+        <p class="soft" id="speed"></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="page" id="page-busy" hidden>
+    <div class="center" aria-live="polite">
+      <h1 id="busy-title"></h1><div id="pct" class="num"></div><progress id="progress" max="1"></progress>
+      <p id="busy-msg" class="soft"></p><button id="cancel" data-t="stop"></button>
+    </div>
+  </section>
+
+  <section class="page" id="page-3" hidden>
+    <h1 data-t="step3"></h1>
+    <div class="file"><span class="good">✓ <span data-t="ready"></span></span><span><bdi id="file-name"></bdi> <span id="file-size" class="num soft"></span></span><span class="gap"></span><button id="show" data-t="show"></button></div>
+    <fieldset class="who"><legend data-t="who"></legend><div>
+      <label><input type="radio" name="privacy" value="public"><b data-t="public"></b><small data-t="publicHint"></small></label>
+      <label><input type="radio" name="privacy" value="unlisted"><b data-t="unlisted"></b><small data-t="unlistedHint"></small></label>
+      <label><input type="radio" name="privacy" value="private"><b data-t="private"></b><small data-t="privateHint"></small></label>
+    </div></fieldset>
+    <p class="soft" id="who-first" data-t="whoFirst"></p>
+
+    <ol id="guide">
+      <li><button class="head"><b></b><span data-t="g1"></span></button><div class="body"><p data-t="g1p"></p>
+        <div class="btns"><button class="main" data-link="upload" data-t="g1b"></button><button data-link="channels" data-t="g1c"></button><span class="gap"></span><button data-done data-t="doneStep"></button></div></div></li>
+      <li><button class="head"><b></b><span data-t="g2"></span></button><div class="body"><p data-t="g2p"></p>
+        <div class="btns"><button class="main" data-copy="path" data-t="g2b"></button><span class="gap"></span><button data-done data-t="doneStep"></button></div></div></li>
+      <li><button class="head"><b></b><span data-t="g3"></span></button><div class="body"><p data-t="g3p"></p>
+        <div class="btns"><button class="main" data-copy="title" data-t="g3a"></button><button class="main" data-copy="desc" data-t="g3b"></button><span class="gap"></span><button data-done data-t="doneStep"></button></div></div></li>
+      <li><button class="head"><b></b><span data-t="g4"></span></button><div class="body"><p id="g4p"></p>
+        <div class="btns"><span class="gap"></span><button class="main" data-done data-t="finish"></button></div></div></li>
+    </ol>
+
+    <div id="auto" hidden>
+      <div id="setup">
+        <p data-t="setupIntro"></p>
+        <ol><li data-t="s1"></li><li data-t="s2"></li><li data-t="s3"></li><li data-t="s4"></li><li data-t="s5"></li></ol>
+        <div class="btns"><button data-link="cloud" data-t="cloud"></button><button class="main" id="client" data-t="client"></button></div>
+      </div>
+      <div id="account-box">
+        <div class="cols">
+          <div class="field"><label class="name" for="account" data-t="account"></label>
+            <div class="inline"><select id="account"></select><button id="login" data-t="addAccount"></button></div>
+            <button class="link soft" id="forget" data-t="forget"></button></div>
+          <div class="field"><label class="name" for="kids" data-t="kids"></label>
+            <select id="kids"><option value="" data-t="choose"></option><option value="no" data-t="kidsNo"></option><option value="yes" data-t="kidsYes"></option></select></div>
+        </div>
+        <div class="note"><span data-t="lock"></span><label class="check"><input type="checkbox" id="understood"><span id="understood-text"></span></label></div>
+        <button id="upload" class="main" data-t="upload"></button>
+      </div>
+    </div>
+    <p><button class="link soft" id="method"></button></p>
+  </section>
+
+  <section class="page" id="page-done" hidden>
+    <div class="center">
+      <h1 class="good" id="done-title"></h1><p id="done-text"></p><p class="soft" data-t="doneNote"></p>
+      <div class="btns"><button id="open-video" class="main" data-t="openVideo"></button><button id="again" data-t="again"></button><button id="fresh" data-t="fresh"></button></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <button id="back" data-t="back"></button>
+  <span id="status" class="soft"></span>
+  <span id="error" role="alert" hidden></span>
+  <button id="go" class="main"></button>
+</footer>
+
+<script src="strings.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const all = (q, f) => document.querySelectorAll(q).forEach(f);
+const api = () => window.pywebview.api;
+let lang = "ar", page = "1", clips = [], info = null, merged = null, result = null;
+let titleTouched = false, previewRun = 0, guideAt = 0, auto = false, busy = null, repeated = [], timer;
+
+const t = (key, values = {}) => STRINGS[key][lang === "ar" ? 0 : 1].replace(/\{(\w+)\}/g, (_, k) => values[k]);
+const quote = s => lang === "ar" ? `«${s}»` : `“${s}”`;
+const privacy = () => document.querySelector("[name=privacy]:checked")?.value;
+
+function stamp(s) {
+  s = Math.floor(s);
+  const h = Math.floor(s / 3600), two = n => String(n).padStart(2, "0");
+  const rest = two(Math.floor(s % 3600 / 60)) + ":" + two(s % 60);
+  return h ? h + ":" + rest : rest;
+}
+function counted() {
+  const p = clips.filter(c => c.photo).length, v = clips.length - p;
+  if (lang === "en") return [v && `${v} video${v > 1 ? "s" : ""}`, p && `${p} photo${p > 1 ? "s" : ""}`].filter(Boolean).join(", ");
+  const count = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : n <= 10 ? n + " " + few : n + " " + many;
+  return [v && count(v, "مقطع واحد", "مقطعين", "مقاطع", "مقطع"), p && count(p, "صورة واحدة", "صورتين", "صور", "صورة")].filter(Boolean).join(" و");
+}
+
+/* ---- التنقل واللغة */
+function fail(text) { $("error").textContent = text || ""; $("error").hidden = !text; $("status").hidden = !!text; }
+function show(name) {
+  page = name;
+  for (const p of ["1", "2", "busy", "3", "done"]) $("page-" + p).hidden = p !== name;
+  document.querySelector("main").scrollTop = 0;
+  fail(name === "2" && info?.error); frame();
+}
+/* كل شي يتغير مع الصفحة: الخطوات فوق، والأزرار تحت */
+function frame() {
+  const at = { 1: 1, 2: 2, busy: busy?.step || 2, 3: 3, done: 4 }[page];
+  all("#steps button", b => {
+    const n = +b.dataset.go;
+    b.className = n === at ? "now" : n < at ? "past" : "";
+    b.querySelector("b").textContent = n < at ? "✓" : n;
+    b.disabled = page === "busy" || n > 1 && !clips.length || n === 3 && !info?.ready;
+    n === at ? b.setAttribute("aria-current", "step") : b.removeAttribute("aria-current");
+  });
+  document.querySelector("footer").hidden = page === "busy" || page === "done";
+  $("back").hidden = page === "1";
+  $("go").hidden = page === "3";
+  const titled = $("title").value.trim();
+  $("go").textContent = t(page === "2" && !info?.ready ? "merge" : "next");
+  $("go").disabled = page === "1" ? !clips.length : !info || !!info.error || !titled;
+  const length = clips.reduce((s, c) => s + c.duration, 0);
+  $("status").textContent = page === "3" ? "" : !clips.length ? t("need1") : page === "2" && !titled ? t("needTitle")
+    : `${counted()} · ${t("length")} ${stamp(length)}`;
+}
+function translate() {
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+  all("[data-t]", e => e.textContent = t(e.dataset.t));
+  $("lang").lang = lang === "ar" ? "en" : "ar";
+  if (busy) $("busy-title").textContent = t(busy.title);
+  $("failed").hidden = true; duplicates([]); fail();
+  render(); choices(); guide(); finished(); loadAccounts();
+}
+
+/* ---- 1: الملفات */
+function highlight(i) { all("#bar i, #list li", e => e.classList.toggle("on", +e.dataset.i === i)); }
+const seconds = () => Math.min(60, Math.max(1, parseFloat($("seconds").value) || 3));
+const options = () => ({ seconds: seconds(), full: $("photo-size").value === "full" });
+function render() {
+  const list = $("list"), bar = $("bar");
+  list.replaceChildren(); bar.replaceChildren();
+  let at = 0;
+  clips.forEach((c, i) => {
+    if (c.photo) c.duration = seconds();
+    const seg = document.createElement("i");
+    seg.style.flex = c.duration; seg.dataset.i = i;
+    seg.onmouseenter = () => highlight(i);
+    bar.append(seg);
+
+    const li = document.createElement("li");
+    li.dataset.i = i; li.draggable = true;
+    li.innerHTML = `<span class="grip" aria-hidden="true">⠿</span><span class="start num"></span>
+      <div><input type="text"><div class="meta"><span class="kind"></span><bdi></bdi> · <span class="num size"></span></div></div><span class="num len"></span>
+      <div class="row-btns"><button>↑</button><button>↓</button><button>✕</button></div>`;
+    li.querySelector(".start").textContent = stamp(at);
+    li.querySelector(".len").textContent = stamp(c.duration);
+    li.querySelector(".kind").textContent = c.photo ? t("photo") + " · " : "";
+    li.querySelector("bdi").textContent = c.file;
+    li.querySelector(".size").textContent = c.size;
+    const input = li.querySelector("input");
+    input.value = c.title; input.setAttribute("aria-label", t("chapterName"));
+    input.oninput = () => {
+      c.title = input.value; c.named = true;
+      if (!titleTouched && !i) $("title").value = c.title.slice(0, 100);
+      refresh();
+    };
+    input.onfocus = () => { li.draggable = false; highlight(i); };
+    input.onblur = () => li.draggable = true;
+    const [up, down, del] = li.querySelectorAll("button");
+    [[up, "up"], [down, "down"], [del, "remove"]].forEach(([b, k]) => { b.title = t(k); b.setAttribute("aria-label", t(k)); });
+    up.disabled = !i; down.disabled = i === clips.length - 1;
+    up.onclick = () => move(i, i - 1); down.onclick = () => move(i, i + 1);
+    del.onclick = () => { clips.splice(i, 1); render(); };
+    li.onmouseenter = () => highlight(i);
+    li.ondragstart = e => { e.dataTransfer.setData("text/clip", i); e.dataTransfer.effectAllowed = "move"; li.classList.add("drag"); };
+    li.ondragend = () => li.classList.remove("drag");
+    li.ondrop = e => { const from = e.dataTransfer.getData("text/clip"); if (from !== "") { e.preventDefault(); move(+from, i); } };
+    list.append(li);
+    at += c.duration;
+  });
+  $("files").hidden = !clips.length; $("empty").hidden = !!clips.length;
+  $("photo-options").hidden = !clips.some(c => c.photo);
+  $("size-box").hidden = !clips.some(c => !c.photo);
+  if (!titleTouched) $("title").value = clips.length ? clips[0].title.slice(0, 100) : "";
+  refresh();
+}
+function move(from, to) {
+  if (to < 0 || to >= clips.length || from === to) return;
+  clips.splice(to, 0, ...clips.splice(from, 1));
+  render();
+}
+function duplicates(found) {
+  repeated = found;
+  $("dupes").hidden = !found.length;
+  $("dupes").querySelector("span").textContent = t("dupes") + " " + found.map(c => `\u2068${c.file}\u2069`).join(lang === "ar" ? "، " : ", ");
+}
+async function addWith(call) {
+  if (page === "busy") return;
+  if (page !== "1") show("1");
+  all("[data-pick]", b => { b.disabled = true; b.textContent = t("reading"); });
+  try {
+    const got = await call(), name = c => c.file.toLowerCase(), have = new Set(clips.map(name)), found = [];
+    for (const clip of got.added) {
+      if (have.has(name(clip))) found.push(clip);
+      else { have.add(name(clip)); clips.push(clip); }
+    }
+    if (got.added.length || got.failed.length) duplicates(found);
+    $("failed").textContent = t("notAdded") + " " + got.failed.map(f => `${f.file} (${f.error})`).join(lang === "ar" ? "، " : ", ");
+    $("failed").hidden = !got.failed.length;
+    render();
+  } finally { all("[data-pick]", b => { b.disabled = false; b.textContent = t(b.dataset.t); }); }
+}
+window.dropped = paths => addWith(() => api().add_paths(paths));   // يناديها البرنامج وقت السحب
+
+/* ---- 2: المراجعة */
+function refresh() { info = null; frame(); clearTimeout(timer); timer = setTimeout(update, 150); }
+async function update() {
+  const run = ++previewRun, got = await api().preview(clips, $("extra").value, options());
+  if (run !== previewRun) return;
+  info = got;
+  $("desc").textContent = info.description;
+  $("notes").replaceChildren(...info.notes.map(n => {
+    const p = document.createElement("p");
+    p.className = "note"; p.textContent = n === "verify" ? t("verify") + " " : n;
+    if (n === "verify") {
+      const b = document.createElement("button");
+      b.className = "link"; b.textContent = t("verifyLink"); b.onclick = () => api().open_link("verify");
+      p.append(b);
+    }
+    return p;
+  }));
+  $("speed").textContent = !clips.length || info.ready ? "" : info.fast ? t("fast")
+    : `${t("result")} \u2066${info.target.size}\u2069 · ${info.target.fps} ${t("fps")}. ${t("slow")}`;
+  if (page === "2") fail(info.error);
+  frame();
+}
+async function follow(title, step, start) {
+  busy = { title, step };
+  $("busy-title").textContent = t(title); $("pct").textContent = ""; $("busy-msg").textContent = "";
+  $("progress").removeAttribute("value"); $("cancel").hidden = title === "signing"; $("cancel").disabled = false;
+  show("busy");
+  try {
+    if (!await start()) return { status: "error", error: t("otherJob") };
+    for (;;) {
+      const job = await api().job();
+      if (job.status !== "running") return job;
+      if (job.message) {
+        $("busy-msg").textContent = job.message;
+        $("pct").textContent = Math.floor(job.progress * 100) + "%";
+        $("progress").value = job.progress;
+      } else if (title === "signing") $("busy-msg").textContent = t("signWait");
+      await new Promise(r => setTimeout(r, 300));
+    }
+  } finally { busy = null; }
+}
+async function merge() {
+  const job = await follow("merging", 2, () => api().merge(clips, $("title").value, options()));
+  if (job.status !== "done") { show("2"); await update(); fail(job.error); return; }
+  if (merged?.path !== job.result.path) guideAt = 0;
+  merged = job.result;
+  await update();
+  $("file-name").textContent = merged.path.split(/[\\/]/).pop();
+  $("file-size").textContent = merged.size > 1e9 ? (merged.size / 1e9).toFixed(1) + " GB" : Math.max(0.1, merged.size / 1e6).toFixed(1) + " MB";
+  show("3"); choices(); guide();
+}
+
+/* ---- 3: الرفع */
+function guide() {
+  [...$("guide").children].forEach((li, i) => {
+    li.className = i === guideAt ? "now" : i < guideAt ? "past" : "";
+    li.querySelector("b").textContent = i < guideAt ? "✓" : i + 1;
+    li.querySelector(".head").setAttribute("aria-expanded", i === guideAt);
+  });
+}
+function choices() {
+  const p = privacy();
+  $("who-first").hidden = !!p;
+  $("guide").hidden = auto || !p; $("auto").hidden = !auto || !p;
+  $("method").textContent = t(auto ? "toSite" : "toAuto"); $("method").hidden = !p;
+  $("g4p").textContent = t("g4p", { x: p ? quote(t(p)) : "" });
+  $("understood-text").textContent = t(p === "private" ? "okPrivate" : "okApproved");
+  $("upload").disabled = !(p && $("account").value && $("kids").value && $("understood").checked);
+}
+async function loadAccounts(pick) {
+  const a = await api().accounts(), old = pick || $("account").value;
+  $("setup").hidden = a.client; $("account-box").hidden = !a.client;
+  $("account").replaceChildren(...(a.accounts.length ? a.accounts : [{ id: "", name: t("noAccount") }]).map(x => new Option(x.name, x.id)));
+  if (a.accounts.some(x => x.id === old)) $("account").value = old;
+  $("forget").hidden = !a.accounts.length;
+  choices();
+}
+async function login() {
+  const job = await follow("signing", 3, () => api().login());
+  show("3"); fail(job.error);
+  loadAccounts(job.result?.id);
+}
+async function upload() {
+  const job = await follow("uploading", 3, () => api().upload($("account").value, merged.title, info.description, privacy(), $("kids").value === "yes"));
+  if (job.status !== "done") { show("3"); fail(job.error); return; }
+  result = job.result; finished(); show("done");
+}
+function finished() {
+  if (!result) return;
+  $("done-title").textContent = t(result.id ? "doneAuto" : "doneSite");
+  $("done-text").textContent = result.privacy === result.wanted ? `${t("donePrivacy")} ${t(result.wanted)}`
+    : t("doneLocked", { want: quote(t(result.wanted)), got: quote(STRINGS[result.privacy] ? t(result.privacy) : result.privacy) });
+  $("open-video").hidden = !result.id;
+}
+
+$("lang").onclick = async () => { lang = lang === "ar" ? "en" : "ar"; await api().set_language(lang); translate(); };
+all("[data-go]", b => b.onclick = () => b.dataset.go === "3" ? page !== "3" && merge() : show(b.dataset.go));
+$("go").onclick = () => page === "1" ? show("2") : merge();
+$("back").onclick = () => show(page === "3" ? "2" : "1");
+all("[data-pick]", b => b.onclick = () => addWith(() => api().pick_clips()));
+$("clear").onclick = () => { clips = []; titleTouched = false; $("failed").hidden = true; duplicates([]); render(); };
+$("add-again").onclick = () => { clips.push(...repeated.map(c => ({ ...c }))); duplicates([]); render(); };
+all("[data-sort]", b => b.onclick = () => {
+  clips.sort(b.dataset.sort === "date" ? (a, c) => a.mtime - c.mtime : (a, c) => a.file.localeCompare(c.file, "ar", { numeric: true }));
+  render();
+});
+$("bar").onmouseleave = $("list").onmouseleave = () => highlight(-1);
+$("list").ondragover = e => e.preventDefault();
+$("title").oninput = () => { titleTouched = !!$("title").value; frame(); };
+$("extra").oninput = $("photo-size").onchange = refresh;
+$("seconds").onchange = () => { $("seconds").value = seconds(); render(); };
+$("cancel").onclick = () => { $("cancel").disabled = true; api().cancel(); };
+all("[name=privacy]", e => e.onchange = () => { $("understood").checked = false; choices(); });
+$("account").onchange = $("kids").onchange = $("understood").onchange = choices;
+all("[data-link]", b => b.onclick = () => api().open_link(b.dataset.link));
+all("[data-copy]", b => b.onclick = async () => {
+  const ok = await api().copy({ path: merged.path, title: merged.title, desc: $("desc").textContent }[b.dataset.copy]);
+  b.textContent = t(ok ? "copied" : "notCopied");
+  setTimeout(() => b.textContent = t(b.dataset.t), 1500);
+});
+all("#guide .head", (b, i) => b.onclick = () => { guideAt = i; guide(); });
+all("[data-done]", b => b.onclick = () => {
+  if (guideAt < 3) { guideAt++; guide(); return; }
+  result = { privacy: privacy(), wanted: privacy() }; finished(); show("done");
+});
+$("method").onclick = () => { auto = !auto; fail(); choices(); };
+$("show").onclick = () => api().show_file();
+$("client").onclick = async () => { const r = await api().pick_client(); fail(r.error); loadAccounts(); };
+$("login").onclick = login;
+$("forget").onclick = async () => { await api().forget($("account").value); loadAccounts(); };
+$("upload").onclick = upload;
+$("open-video").onclick = () => api().open_video(result.id);
+$("again").onclick = () => { $("understood").checked = false; guideAt = 0; guide(); show("3"); choices(); };
+$("fresh").onclick = () => {
+  duplicates([]); clips = []; titleTouched = false; result = null; guideAt = 0; $("extra").value = "";
+  all("[name=privacy]", e => e.checked = false); $("understood").checked = false; $("kids").value = "";
+  show("1"); render(); choices(); guide();
+};
+window.addEventListener("pywebviewready", async () => { lang = await api().get_language(); translate(); show("1"); window.ready = true; });
+</script>
+</body>
+</html>

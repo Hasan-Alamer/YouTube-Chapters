@@ -1,0 +1,8 @@
+*.exe
+release/
+__pycache__/
+build/
+dist/
+*.spec
+.venv/
+client_secret*.json

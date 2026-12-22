@@ -1,0 +1,20 @@
+name: Build
+on:
+  release:
+    types: [published]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pyinstaller==6.22.3
+      - run: pyinstaller --noconfirm --onefile --windowed --name YouTubeChapters --add-data "ui;ui" --collect-data imageio_ffmpeg --collect-binaries imageio_ffmpeg --collect-all pillow_heif app.py
+      - run: gh release upload $env:TAG dist/YouTubeChapters.exe --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
