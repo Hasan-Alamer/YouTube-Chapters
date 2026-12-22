@@ -147,6 +147,21 @@ def probe(path):
     )
 
 
+def thumbnail(clip, size=(192, 108)):
+    """صورة مصغرة كاملة بدون قص (JPEG)، أو None إذا ما قدر."""
+    try:
+        if clip.photo:
+            return photos.thumbnail(clip.path, size)
+        r = subprocess.run([FFMPEG, "-v", "error", "-ss", f"{min(1, clip.duration / 2):.2f}", "-i", clip.path,
+                            "-map", f"0:{clip.video_index}", "-frames:v", "1", "-vf",
+                            f"scale={size[0]}:{size[1]}:force_original_aspect_ratio=decrease",
+                            "-f", "image2pipe", "-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-"],
+                           stdin=subprocess.DEVNULL, capture_output=True, creationflags=NO_WINDOW, timeout=20)
+        return r.stdout or None
+    except Exception:
+        return None         # الصورة المصغرة شكلية، ما نوقف البرنامج عشانها
+
+
 def can_copy(clips):
     """نقدر ندمج بسرعة وبدون فقد جودة؟"""
     return (all(c.copyable for c in clips)

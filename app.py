@@ -1,4 +1,5 @@
 """نافذة البرنامج: تربط الواجهة (ui/index.html) بالدمج والرفع."""
+import base64
 import json
 import os
 import subprocess
@@ -112,6 +113,10 @@ class Api:
             seconds = merger.PHOTO_SECONDS
         clips = [self._clips[i["path"]] for i in items]
         return [replace(c, duration=seconds) if c.photo else c for c in clips], options.get("full") is not False
+
+    def thumbnail(self, path):
+        data = merger.thumbnail(self._clips[path]) if path in self._clips else None
+        return "data:image/jpeg;base64," + base64.b64encode(data).decode() if data else None
 
     def play(self, path):
         """يشغل الملف في برنامج ويندوز المعتاد. يرجع رسالة إذا ما قدر."""

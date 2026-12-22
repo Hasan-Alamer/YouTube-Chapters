@@ -39,6 +39,17 @@ def _rgb(im):
     return im.convert("RGB")
 
 
+def thumbnail(path, size):
+    with Image.open(path) as im:
+        im.draft("RGB", (size[0] * 2, size[1] * 2))
+        im.thumbnail((size[0] * 2, size[1] * 2))
+        im = _rgb(ImageOps.exif_transpose(im))
+    im.thumbnail(size, Image.Resampling.LANCZOS)
+    out = io.BytesIO()
+    im.save(out, "JPEG", quality=85)
+    return out.getvalue()
+
+
 def fit_size(width, height, box_w, box_h):
     """أكبر مقاس يدخل كامل داخل الشاشة بنفس نسبة الصورة."""
     scale = min(box_w / width, box_h / height)

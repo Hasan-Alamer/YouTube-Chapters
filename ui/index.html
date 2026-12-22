@@ -8,13 +8,13 @@
   color-scheme: light dark;
   --bg: #e9edf1; --panel: #ffffff; --line: #d3dae2;
   --ink: #17202b; --soft: #566374; --accent: #c2182b; --on-accent: #fff; --mark: #c2182b;
-  --rest: #aab5c2; --warn-bg: #fff3d6; --warn: #6b4a00; --bad: #a81224; --good: #13693f;
+  --rest: #aab5c2; --warn-bg: #fff3d6; --warn: #6b4a00; --bad: #a81224; --good: #13693f; --photo: #1d5fa8;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #12171d; --panel: #1b222b; --line: #3a4858;
     --ink: #edf1f5; --soft: #a3b0bf; --accent: #cf2f42; --on-accent: #fff; --mark: #ff7c8a;
-    --rest: #55657a; --warn-bg: #3a2f14; --warn: #f3d48a; --bad: #ff8b98; --good: #6fd3a0;
+    --rest: #55657a; --warn-bg: #3a2f14; --warn: #f3d48a; --bad: #ff8b98; --good: #6fd3a0; --photo: #2f77c8;
   }
 }
 * { box-sizing: border-box; }
@@ -66,16 +66,23 @@ footer { background: var(--panel); border-top: 1px solid var(--line); padding: 1
 .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
 #bar { display: flex; gap: 3px; height: 10px; direction: ltr; margin: 12px 0 14px; }
 #bar i { background: var(--rest); min-width: 2px; border-radius: 2px; }
+#bar i.photo { background: var(--photo); }
 #bar i.on { background: var(--accent); }
 #list { list-style: none; margin: 0; padding: 0; }
-#list li { display: grid; grid-template-columns: 22px 72px 1fr auto auto; gap: 12px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 9px 12px; margin-bottom: 7px; }
+#list li { display: grid; grid-template-columns: 22px 66px 96px 1fr auto auto; gap: 12px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 9px 12px; margin-bottom: 7px; }
 #list li.on { border-color: var(--accent); }
 #list li.drag { opacity: .4; }
 .grip { cursor: grab; color: var(--soft); user-select: none; }
 .start { color: var(--mark); font-weight: 600; text-align: center; }
 .meta { color: var(--soft); font-size: 13.5px; margin-top: 3px; padding-inline: 2px; }
+.thumb { position: relative; width: 96px; height: 60px; padding: 0; overflow: hidden; background: #0d1116; border-radius: 6px; }
+.thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.kind { background: var(--soft); color: var(--panel); border-radius: 5px; padding: 1px 8px; font-size: 13px; font-weight: 600; margin-inline-end: 6px; }
+.kind.photo { background: var(--photo); color: #fff; }
+.len { text-align: center; min-width: 62px; }
 .row-btns { display: flex; gap: 4px; }
 .row-btns button { padding: 3px 10px; }
+.row-btns .play { min-width: 80px; }
 
 /* 2 */
 .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
@@ -302,6 +309,30 @@ function translate() {
 function highlight(i) { all("#bar i, #list li", e => e.classList.toggle("on", +e.dataset.i === i)); }
 const seconds = () => Math.min(60, Math.max(1, parseFloat($("seconds").value) || 3));
 const options = () => ({ seconds: seconds(), full: $("photo-size").value === "full" });
+function secondsText(n) {
+  if (lang === "en") return `${n} sec`;
+  return n === 1 ? "ثانية" : n === 2 ? "ثانيتين" : n >= 3 && n <= 10 && Number.isInteger(n) ? `${n} ثواني` : `${n} ثانية`;
+}
+/* الصور المصغرة: وحدة وحدة في الخلفية، عشان ما يثقل البرنامج */
+const thumbs = new Map();
+let loading = false;
+function paint(button) {
+  const src = thumbs.get(button.dataset.path);
+  if (!src || button.firstChild) return;
+  const img = new Image();
+  img.alt = ""; img.draggable = false; img.src = src;
+  button.append(img);
+}
+async function loadThumbs() {
+  if (loading) return;
+  loading = true;
+  try {
+    for (let c; c = clips.find(c => !thumbs.has(c.path));) {
+      thumbs.set(c.path, await api().thumbnail(c.path));
+      all(".thumb", paint);
+    }
+  } finally { loading = false; }
+}
 function render() {
   const list = $("list"), bar = $("bar");
   list.replaceChildren(); bar.replaceChildren();
@@ -309,18 +340,21 @@ function render() {
   clips.forEach((c, i) => {
     if (c.photo) c.duration = seconds();
     const seg = document.createElement("i");
+    if (c.photo) seg.className = "photo";
     seg.style.flex = c.duration; seg.dataset.i = i;
     seg.onmouseenter = () => highlight(i);
     bar.append(seg);
 
     const li = document.createElement("li");
     li.dataset.i = i; li.draggable = true;
-    li.innerHTML = `<span class="grip" aria-hidden="true">⠿</span><span class="start num"></span>
-      <div><input type="text"><div class="meta"><span class="kind"></span><bdi></bdi> · <span class="num size"></span></div></div><span class="num len"></span>
+    li.innerHTML = `<span class="grip" aria-hidden="true">⠿</span><span class="start num"></span><button class="thumb"></button>
+      <div><input type="text"><div class="meta"><span class="kind"></span><bdi></bdi> · <span class="num size"></span></div></div><span class="len"></span>
       <div class="row-btns"><button class="play"></button><button>↑</button><button>↓</button><button>✕</button></div>`;
     li.querySelector(".start").textContent = stamp(at);
-    li.querySelector(".len").textContent = stamp(c.duration);
-    li.querySelector(".kind").textContent = c.photo ? t("photo") + " · " : "";
+    li.querySelector(".len").textContent = c.photo ? secondsText(c.duration) : stamp(c.duration);
+    li.querySelector(".len").classList.toggle("num", !c.photo);
+    li.querySelector(".kind").textContent = t(c.photo ? "photo" : "video");
+    li.querySelector(".kind").classList.toggle("photo", c.photo);
     li.querySelector("bdi").textContent = c.file;
     li.querySelector(".size").textContent = c.size;
     const input = li.querySelector("input");
@@ -332,9 +366,11 @@ function render() {
     };
     input.onfocus = () => { li.draggable = false; highlight(i); };
     input.onblur = () => li.draggable = true;
-    const [play, up, down, del] = li.querySelectorAll("button");
-    play.textContent = "▶ " + t("play"); play.title = t("playTip");
-    play.onclick = async () => fail(await api().play(c.path));
+    const [play, up, down, del] = li.querySelectorAll(".row-btns button"), thumb = li.querySelector(".thumb");
+    play.textContent = c.photo ? t("open") : "▶ " + t("play");
+    play.title = thumb.title = t("playTip"); thumb.setAttribute("aria-label", t("playTip"));
+    thumb.dataset.path = c.path; paint(thumb);
+    play.onclick = thumb.onclick = async () => fail(await api().play(c.path));
     [[up, "up"], [down, "down"], [del, "remove"]].forEach(([b, k]) => { b.title = t(k); b.setAttribute("aria-label", t(k)); });
     up.disabled = !i; down.disabled = i === clips.length - 1;
     up.onclick = () => move(i, i - 1); down.onclick = () => move(i, i + 1);
@@ -346,6 +382,7 @@ function render() {
     list.append(li);
     at += c.duration;
   });
+  loadThumbs();
   $("files").hidden = !clips.length; $("empty").hidden = !!clips.length;
   $("photo-options").hidden = !clips.some(c => c.photo);
   $("size-box").hidden = !clips.some(c => !c.photo);

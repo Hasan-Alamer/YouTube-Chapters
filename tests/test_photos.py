@@ -115,6 +115,17 @@ class Photos(unittest.TestCase):
         srgb = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
         self.near(shown(Image.new("RGB", (50, 50), (200, 64, 32)), "icc.png", icc_profile=srgb), (200, 64, 32), 1)
 
+    def test_thumbnails(self):
+        framed(1200, 1600).save(self.dir / "p.heic", quality=95)
+        make(self.dir / "v.mp4", "blue")
+        for name, size in (("p.heic", (81, 108)), ("v.mp4", (192, 108))):
+            im = Image.open(io.BytesIO(merger.thumbnail(merger.probe(self.dir / name))))
+            self.assertEqual(im.size, size)
+        self.assertGreater(im.convert("RGB").getpixel((90, 50))[2], 200)
+        gone = merger.probe(self.dir / "v.mp4")
+        (self.dir / "v.mp4").unlink()
+        self.assertIsNone(merger.thumbnail(gone))
+
     def test_broken_photo(self):
         good = io.BytesIO()
         framed(800, 600).save(good, "JPEG")
