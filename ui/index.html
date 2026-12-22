@@ -317,7 +317,7 @@ function render() {
     li.dataset.i = i; li.draggable = true;
     li.innerHTML = `<span class="grip" aria-hidden="true">⠿</span><span class="start num"></span>
       <div><input type="text"><div class="meta"><span class="kind"></span><bdi></bdi> · <span class="num size"></span></div></div><span class="num len"></span>
-      <div class="row-btns"><button>↑</button><button>↓</button><button>✕</button></div>`;
+      <div class="row-btns"><button class="play"></button><button>↑</button><button>↓</button><button>✕</button></div>`;
     li.querySelector(".start").textContent = stamp(at);
     li.querySelector(".len").textContent = stamp(c.duration);
     li.querySelector(".kind").textContent = c.photo ? t("photo") + " · " : "";
@@ -332,7 +332,9 @@ function render() {
     };
     input.onfocus = () => { li.draggable = false; highlight(i); };
     input.onblur = () => li.draggable = true;
-    const [up, down, del] = li.querySelectorAll("button");
+    const [play, up, down, del] = li.querySelectorAll("button");
+    play.textContent = "▶ " + t("play"); play.title = t("playTip");
+    play.onclick = async () => fail(await api().play(c.path));
     [[up, "up"], [down, "down"], [del, "remove"]].forEach(([b, k]) => { b.title = t(k); b.setAttribute("aria-label", t(k)); });
     up.disabled = !i; down.disabled = i === clips.length - 1;
     up.onclick = () => move(i, i - 1); down.onclick = () => move(i, i + 1);

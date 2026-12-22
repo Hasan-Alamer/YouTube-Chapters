@@ -113,6 +113,19 @@ class Api:
         clips = [self._clips[i["path"]] for i in items]
         return [replace(c, duration=seconds) if c.photo else c for c in clips], options.get("full") is not False
 
+    def play(self, path):
+        """يشغل الملف في برنامج ويندوز المعتاد. يرجع رسالة إذا ما قدر."""
+        if path not in self._clips:
+            return None
+        name = Path(path).name
+        if not os.path.isfile(path):
+            return t("الملف انحذف أو انتقل: {name}", name=name)
+        try:
+            os.startfile(path)
+        except OSError:
+            return t("ما فيه برنامج في ويندوز يفتح هذا الملف: {name}", name=name)
+        return None
+
     def preview(self, items, extra, options):
         """الأجزاء والوصف والتنبيهات للترتيب الحالي."""
         clips, full = self._chosen(items, options)

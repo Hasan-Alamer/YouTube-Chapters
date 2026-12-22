@@ -70,6 +70,7 @@ EN = {
     "صار خطأ غير متوقع: {why}": "Unexpected error: {why}",
     "أضف مقاطع واكتب عنوان الفيديو أول.": "Add clips and enter a video title first.",
     "الملف انحذف أو انتقل: {name}": "The file was deleted or moved: {name}",
+    "ما فيه برنامج في ويندوز يفتح هذا الملف: {name}": "Windows has no app to open this file: {name}",
     "اختر الخصوصية وهل الفيديو للأطفال أول.": "Choose the visibility and answer the kids question first.",
     "ملف الفيديو المدموج غير موجود. ارجع وادمج مرة ثانية.": "The merged video file is missing. Go back and merge again.",
     "دمج ورفع المقاطع": "Merge and Upload Videos",
