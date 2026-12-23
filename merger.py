@@ -62,6 +62,7 @@ class Clip:
     copyable: bool      # الترميز ينفع ينحط في mp4 بدون تحويل
     signature: tuple    # المقاطع اللي لها نفس البصمة تندمج بدون إعادة ترميز
     photo: bool = False
+    gif: bool = False   # صورة متحركة: تتكرر إذا كانت قصيرة
 
 
 # ---------------------------------------------------------------- الفحص
@@ -80,7 +81,14 @@ def probe(path):
     path = str(path)
     if not os.path.isfile(path):
         raise MergeError(t("الملف غير موجود"))
-    if Path(path).suffix.lower() in photos.EXTS:
+    suffix, gif, still = Path(path).suffix.lower(), None, False
+    if suffix == ".gif":
+        try:
+            gif = photos.inspect(path)
+            still = not photos.moving(path)
+        except Exception:
+            gif = None      # بعض المواقع تسمي الفيديو gif، فنقرأه كفيديو
+    if suffix in photos.EXTS or still:
         try:
             w, h = photos.inspect(path)
         except Exception as e:
@@ -104,9 +112,9 @@ def probe(path):
 
     index, info = video
     size = re.search(r"\b(\d{2,5})x(\d{2,5})\b", info)
-    if not size:
+    if not size and not gif:
         raise MergeError(t("ما قدرت أقرأ أبعاد الفيديو"))
-    w, h = int(size[1]), int(size[2])
+    w, h = gif or (int(size[1]), int(size[2]))
     fps_m = re.search(r"([\d.]+)(k?) fps", info) or re.search(r"([\d.]+)(k?) tbr", info)
     fps = float(fps_m[1]) * (1000 if fps_m[2] else 1) if fps_m else 30.0
 
@@ -125,6 +133,9 @@ def probe(path):
     if duration <= 0:
         raise MergeError(t("الملف فاضي أو تالف"))
 
+    if gif:         # القصير يتكرر كامل عشان ينشاف
+        duration *= max(1, math.ceil(PHOTO_SECONDS / duration - 0.01))
+
     vcodec = info.split()[0].strip(",")
     profile = re.match(r"\w+ \(([^)]*)\)", info)
     pix = re.search(r"\b((?:yuv|yuvj|gbr|rgb|bgr|nv|p0|gray)\w*(?:\([^)]*\))?)", info)
@@ -134,7 +145,7 @@ def probe(path):
     acodec = ainfo.split()[0].strip(",") if audio else None
     afmt = re.search(r"(\d+) Hz, ([^,]+)", ainfo)
 
-    signature = (vcodec, profile and profile[1], pix and pix[1], size[0], sar and sar[1],
+    signature = (vcodec, profile and profile[1], pix and pix[1], (w, h), sar and sar[1],
                  tbn and tbn[1], angle, index, acodec, afmt and afmt.groups(), audio and audio[0])
     return Clip(
         path=path, duration=duration, width=w, height=h, fps=fps,
@@ -144,13 +155,14 @@ def probe(path):
         hdr="arib-std-b67" in info or "smpte2084" in info,
         copyable=vcodec in ("h264", "hevc", "av1") and acodec in ("aac", "mp3", None),
         signature=signature,
+        gif=bool(gif),
     )
 
 
 def thumbnail(clip, size=(192, 108)):
     """صورة مصغرة كاملة بدون قص (JPEG)، أو None إذا ما قدر."""
     try:
-        if clip.photo:
+        if clip.photo or clip.gif:
             return photos.thumbnail(clip.path, size)
         r = subprocess.run([FFMPEG, "-v", "error", "-ss", f"{min(1, clip.duration / 2):.2f}", "-i", clip.path,
                             "-map", f"0:{clip.video_index}", "-frames:v", "1", "-vf",
@@ -234,10 +246,10 @@ def pick_format(clips, photos_full=True):
     photos_full: الصور تكبّر مقاس الفيديو عشان تبان بكامل دقتها.
     """
     shapes = defaultdict(float)
-    videos = [c for c in clips if not c.photo]
+    videos = [c for c in clips if not c.photo and not c.gif]
     for c in videos:
         shapes[(c.width, c.height)] += c.duration
-    if not videos:      # صور بس: شاشة عادية بالعرض أو بالطول حسب أغلبها
+    if not videos:      # صور و GIF بس: شاشة عادية بالعرض أو بالطول حسب أغلبها
         for c in clips:
             shapes[(1080, 1920) if c.height > c.width else (1920, 1080)] += 1
     w, h = max(shapes, key=lambda s: (shapes[s], s[0] * s[1]))
@@ -245,7 +257,8 @@ def pick_format(clips, photos_full=True):
     grow = max([max(c.width / w, c.height / h) for c in sizing] + ([] if videos else [1]))
     grow = min(grow, MAX_SIDE / max(w, h))
     w, h = (max(146, math.ceil(round(x * grow, 3) / 2) * 2) for x in (w, h))
-    rates = [min(COMMON_FPS, key=lambda r: abs(r[0] / r[1] - c.fps)) for c in videos or clips]
+    rates = [min(COMMON_FPS, key=lambda r: abs(r[0] / r[1] - c.fps)) for c in videos] or [(30, 1)] + [
+        min(COMMON_FPS, key=lambda r: abs(r[0] / r[1] - c.fps)) for c in clips]
     return w, h, max(rates, key=lambda r: r[0] / r[1])
 
 
@@ -404,6 +417,13 @@ class Merger:
                      f"fps={num}/{den},format=yuv420p,"     # tpad عشان ما تضيع آخر الإطارات؛ و -t يقص الزايد
                      "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709[v];")
             source = ["-i", c.path]
+            if c.gif:       # خلفية بيضاء مكان الشفاف، مثل الصور
+                source = ["-stream_loop", "-1", "-i", c.path]
+                graph = ("[0:0]format=rgba,split[g][b];[b]lutrgb=r=255:g=255:b=255:a=255[w];[w][g]overlay=format=rgb,"
+                         f"scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2"
+                         ":flags=lanczos+accurate_rnd+full_chroma_int:out_color_matrix=bt709:out_range=tv,format=yuv420p,"
+                         f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={num}/{den},"
+                         "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709[v];")
             if c.photo:
                 if self._cancel.is_set():
                     raise Cancelled

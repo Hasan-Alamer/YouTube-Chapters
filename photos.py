@@ -22,6 +22,12 @@ def inspect(path):
     return w, h
 
 
+def moving(path):
+    """صورة متحركة (أكثر من لقطة)؟"""
+    with Image.open(path) as im:
+        return getattr(im, "n_frames", 1) > 1
+
+
 def _rgb(im):
     icc = im.info.get("icc_profile")
     if im.mode.startswith("I"):             # 16 بت رمادي

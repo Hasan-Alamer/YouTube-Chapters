@@ -1,5 +1,6 @@
 """نافذة البرنامج: تربط الواجهة (ui/index.html) بالدمج والرفع."""
 import base64
+import ctypes
 import json
 import os
 import subprocess
@@ -7,6 +8,7 @@ import sys
 import threading
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
+from ctypes import wintypes
 from dataclasses import replace
 from pathlib import Path
 
@@ -34,11 +36,35 @@ LINKS = {
 ERRORS = (merger.MergeError, youtube.YouTubeError)
 
 
+class Guard:
+    """يقفل ملفات القائمة عشان ما تنحذف ولا تنتقل بالغلط قبل الدمج. القراءة والتشغيل عاديين."""
+
+    def __init__(self):
+        self._open, self._lock = {}, threading.Lock()
+        self._k = ctypes.WinDLL("kernel32")
+        self._k.CreateFileW.restype = wintypes.HANDLE
+        self._k.CreateFileW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+                                        wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE)
+        self._k.CloseHandle.argtypes = (wintypes.HANDLE,)
+
+    def keep(self, paths):
+        """يقفل هذي الملفات بس، ويفك الباقي."""
+        with self._lock:
+            for p in set(self._open) - set(paths):
+                self._k.CloseHandle(self._open.pop(p))
+            for p in set(paths) - set(self._open):
+                # قراءة، ونسمح لغيرنا يقرأ ويكتب بس ما يحذف
+                handle = self._k.CreateFileW(p, 0x80000000, 1 | 2, None, 3, 0, None)
+                if handle != ctypes.c_void_p(-1).value:
+                    self._open[p] = handle
+
+
 class Api:
     """كل دالة هنا تناديها الواجهة. الأسماء اللي تبدأ بـ _ ما توصل لها الواجهة."""
 
     def __init__(self):
         self._window = None
+        self._guard = Guard()
         self._clips = {}            # المسار -> Clip
         self._lock = threading.Lock()
         self._job = {"status": "idle"}
@@ -90,7 +116,7 @@ class Api:
                     raise merger.MergeError(t("هذا مو فيديو ولا صورة"))
                 clip = merger.probe(p)
                 return clip, {"path": str(p), "file": p.name, "title": merger.title_from_path(p),
-                              "duration": clip.duration, "photo": clip.photo, "mtime": p.stat().st_mtime,
+                              "duration": clip.duration, "photo": clip.photo, "gif": clip.gif, "mtime": p.stat().st_mtime,
                               "size": f"{clip.width}×{clip.height}"}
             except (merger.MergeError, OSError) as e:
                 return None, {"file": p.name, "error": str(e)}
@@ -118,13 +144,18 @@ class Api:
         data = merger.thumbnail(self._clips[path]) if path in self._clips else None
         return "data:image/jpeg;base64," + base64.b64encode(data).decode() if data else None
 
+    def missing(self, paths):
+        """يقفل ملفات القائمة، ويرجع اللي ما عادت في مكانها (انحذفت أو انتقلت)."""
+        self._guard.keep([p for p in paths if p in self._clips])
+        return [p for p in dict.fromkeys(paths) if not os.path.isfile(p)]
+
     def play(self, path):
         """يشغل الملف في برنامج ويندوز المعتاد. يرجع رسالة إذا ما قدر."""
         if path not in self._clips:
             return None
         name = Path(path).name
         if not os.path.isfile(path):
-            return t("الملف انحذف أو انتقل: {name}", name=name)
+            return t("الملف مو في مكانه: {name}. شوف سلة المحذوفات، أو أضفه من مكانه الجديد.", name=name)
         try:
             os.startfile(path)
         except OSError:
@@ -137,7 +168,7 @@ class Api:
         merged = self._merged if self._merged and self._merged["key"] == self._key(clips, full) else None
         durations = merged["durations"] if merged else [c.duration for c in clips]
         chapters = merger.build_chapters([i["title"] for i in items], durations,
-                                         [c.photo and not i.get("named") for c, i in zip(clips, items)])
+                                         [(c.photo or c.gif) and not i.get("named") for c, i in zip(clips, items)])
         total, notes, error = sum(durations), [], None
         try:
             text, shortened = merger.build_description(chapters, extra) if clips else ("", False)
@@ -178,7 +209,7 @@ class Api:
                 return s.st_size, s.st_mtime_ns
             except OSError:
                 return None
-        return tuple((c.path, stat(c), c.duration) for c in clips), full or not any(c.photo for c in clips)
+        return tuple((c.path, stat(c), c.duration) for c in clips), full or not any(c.photo or c.gif for c in clips)
 
     # ---- المهام الطويلة
 
@@ -225,7 +256,8 @@ class Api:
                 raise merger.MergeError(t("أضف مقاطع واكتب عنوان الفيديو أول."))
             for c in clips:
                 if not os.path.isfile(c.path):
-                    raise merger.MergeError(t("الملف انحذف أو انتقل: {name}", name=Path(c.path).name))
+                    raise merger.MergeError(
+                        t("الملف مو في مكانه: {name}. شوف سلة المحذوفات، أو أضفه من مكانه الجديد.", name=Path(c.path).name))
             key, old = self._key(clips, full), self._merged
             if old and old["key"] == key and os.path.isfile(old["path"]):
                 path = Path(old["path"])        # نفس المقاطع: ما نعيد الدمج
@@ -288,8 +320,7 @@ class Api:
 
     def copy(self, text):
         """نسخ عن طريق ويندوز، لأن نسخ المتصفح ما يشتغل دايم داخل النافذة."""
-        import ctypes
-        from ctypes import wintypes as w
+        w = wintypes
         u, k = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32")
         k.GlobalAlloc.restype, k.GlobalAlloc.argtypes = w.HGLOBAL, (w.UINT, ctypes.c_size_t)
         k.GlobalLock.restype, k.GlobalLock.argtypes = w.LPVOID, (w.HGLOBAL,)

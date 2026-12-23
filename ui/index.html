@@ -8,13 +8,13 @@
   color-scheme: light dark;
   --bg: #e9edf1; --panel: #ffffff; --line: #d3dae2;
   --ink: #17202b; --soft: #566374; --accent: #c2182b; --on-accent: #fff; --mark: #c2182b;
-  --rest: #aab5c2; --warn-bg: #fff3d6; --warn: #6b4a00; --bad: #a81224; --good: #13693f; --photo: #1d5fa8;
+  --rest: #aab5c2; --warn-bg: #fff3d6; --warn: #6b4a00; --bad: #a81224; --good: #13693f; --photo: #1d5fa8; --gif: #7a3fa0;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #12171d; --panel: #1b222b; --line: #3a4858;
     --ink: #edf1f5; --soft: #a3b0bf; --accent: #cf2f42; --on-accent: #fff; --mark: #ff7c8a;
-    --rest: #55657a; --warn-bg: #3a2f14; --warn: #f3d48a; --bad: #ff8b98; --good: #6fd3a0; --photo: #2f77c8;
+    --rest: #55657a; --warn-bg: #3a2f14; --warn: #f3d48a; --bad: #ff8b98; --good: #6fd3a0; --photo: #2f77c8; --gif: #9a5cc4;
   }
 }
 * { box-sizing: border-box; }
@@ -65,20 +65,25 @@ footer { background: var(--panel); border-top: 1px solid var(--line); padding: 1
 #empty button { font-size: 17px; padding: 10px 26px; }
 .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
 #bar { display: flex; gap: 3px; height: 10px; direction: ltr; margin: 12px 0 14px; }
-#bar i { background: var(--rest); min-width: 2px; border-radius: 2px; }
+#bar i { background: var(--rest); min-width: 0; border-radius: 2px; }
 #bar i.photo { background: var(--photo); }
+#bar i.gif { background: var(--gif); }
 #bar i.on { background: var(--accent); }
 #list { list-style: none; margin: 0; padding: 0; }
-#list li { display: grid; grid-template-columns: 22px 66px 96px 1fr auto auto; gap: 12px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 9px 12px; margin-bottom: 7px; }
+#list li { display: grid; grid-template-columns: 22px 66px 96px minmax(0, 1fr) auto auto; gap: 12px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 9px 12px; margin-bottom: 7px; }
 #list li.on { border-color: var(--accent); }
 #list li.drag { opacity: .4; }
 .grip { cursor: grab; color: var(--soft); user-select: none; }
 .start { color: var(--mark); font-weight: 600; text-align: center; }
-.meta { color: var(--soft); font-size: 13.5px; margin-top: 3px; padding-inline: 2px; }
+.meta { overflow-wrap: anywhere; color: var(--soft); font-size: 13.5px; margin-top: 3px; padding-inline: 2px; }
 .thumb { position: relative; width: 96px; height: 60px; padding: 0; overflow: hidden; background: #0d1116; border-radius: 6px; }
 .thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .kind { background: var(--soft); color: var(--panel); border-radius: 5px; padding: 1px 8px; font-size: 13px; font-weight: 600; margin-inline-end: 6px; }
 .kind.photo { background: var(--photo); color: #fff; }
+.kind.gif { background: var(--gif); color: #fff; }
+.gone .kind { background: var(--bad); color: var(--panel); }
+.gone .thumb { opacity: .35; }
+#gone { position: sticky; top: -12px; z-index: 1; border: 1px solid var(--warn); }
 .len { text-align: center; min-width: 62px; }
 .row-btns { display: flex; gap: 4px; }
 .row-btns button { padding: 3px 10px; }
@@ -140,6 +145,7 @@ progress { width: min(520px, 100%); height: 14px; accent-color: var(--accent); }
   <section class="page" id="page-1">
     <h1 data-t="h1"></h1><p class="soft" data-t="p1"></p>
     <div id="failed" class="note" hidden></div>
+    <div id="gone" class="note" role="status" hidden><span></span> <button class="link" id="gone-remove" data-t="goneRemove"></button></div>
     <div id="dupes" class="note" role="status" hidden><span></span> <button class="link" id="add-again" data-t="addAgain"></button></div>
     <div id="empty">
       <strong data-t="drop"></strong><span class="soft" data-t="or"></span>
@@ -261,10 +267,10 @@ function stamp(s) {
   return h ? h + ":" + rest : rest;
 }
 function counted() {
-  const p = clips.filter(c => c.photo).length, v = clips.length - p;
-  if (lang === "en") return [v && `${v} video${v > 1 ? "s" : ""}`, p && `${p} photo${p > 1 ? "s" : ""}`].filter(Boolean).join(", ");
+  const p = clips.filter(c => c.photo).length, g = clips.filter(c => c.gif).length, v = clips.length - p - g;
+  if (lang === "en") return [v && `${v} video${v > 1 ? "s" : ""}`, g && `${g} GIF${g > 1 ? "s" : ""}`, p && `${p} photo${p > 1 ? "s" : ""}`].filter(Boolean).join(", ");
   const count = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : n <= 10 ? n + " " + few : n + " " + many;
-  return [v && count(v, "مقطع واحد", "مقطعين", "مقاطع", "مقطع"), p && count(p, "صورة واحدة", "صورتين", "صور", "صورة")].filter(Boolean).join(" و");
+  return [v && count(v, "مقطع واحد", "مقطعين", "مقاطع", "مقطع"), g && `${g} GIF`, p && count(p, "صورة واحدة", "صورتين", "صور", "صورة")].filter(Boolean).join(" و");
 }
 
 /* ---- التنقل واللغة */
@@ -333,14 +339,38 @@ async function loadThumbs() {
     }
   } finally { loading = false; }
 }
+/* الملفات اللي انحذفت أو انتقلت بعد إضافتها: نعلم عليها، وإذا رجعت ترجع لحالها */
+let gone = new Set();
+function showGone() {
+  all("#list li", li => {
+    const c = clips[li.dataset.i], out = gone.has(c.path);
+    li.classList.toggle("gone", out);
+    li.querySelector(".kind").textContent = t(out ? "gone" : kind(c));
+  });
+  const n = clips.filter(c => gone.has(c.path)).length;
+  $("gone").hidden = !n;
+  $("gone").querySelector("span").textContent = t("goneNote", { n });
+}
+async function check() {
+  const now = new Set(await api().missing(clips.map(c => c.path)));
+  let back = false;
+  for (const p of gone) if (!now.has(p) && !thumbs.get(p)) back = thumbs.delete(p) || back;
+  const same = now.size === gone.size && [...now].every(p => gone.has(p));
+  gone = now;
+  if (!same) { showGone(); if (page === "1" && !gone.size) fail(); }
+  if (back) loadThumbs();
+  return clips.some(c => gone.has(c.path));
+}
+const kind = c => c.gif ? "gif" : c.photo ? "photo" : "video";
 function render() {
   const list = $("list"), bar = $("bar");
   list.replaceChildren(); bar.replaceChildren();
+  bar.style.gap = clips.length > 250 ? 0 : clips.length > 80 ? "1px" : "";
   let at = 0;
   clips.forEach((c, i) => {
     if (c.photo) c.duration = seconds();
     const seg = document.createElement("i");
-    if (c.photo) seg.className = "photo";
+    seg.className = kind(c);
     seg.style.flex = c.duration; seg.dataset.i = i;
     seg.onmouseenter = () => highlight(i);
     bar.append(seg);
@@ -350,11 +380,11 @@ function render() {
     li.innerHTML = `<span class="grip" aria-hidden="true">⠿</span><span class="start num"></span><button class="thumb"></button>
       <div><input type="text"><div class="meta"><span class="kind"></span><bdi></bdi> · <span class="num size"></span></div></div><span class="len"></span>
       <div class="row-btns"><button class="play"></button><button>↑</button><button>↓</button><button>✕</button></div>`;
+    const short = c.photo || c.gif && c.duration < 60;
     li.querySelector(".start").textContent = stamp(at);
-    li.querySelector(".len").textContent = c.photo ? secondsText(c.duration) : stamp(c.duration);
-    li.querySelector(".len").classList.toggle("num", !c.photo);
-    li.querySelector(".kind").textContent = t(c.photo ? "photo" : "video");
-    li.querySelector(".kind").classList.toggle("photo", c.photo);
+    li.querySelector(".len").textContent = short ? secondsText(Math.round(c.duration * 10) / 10) : stamp(c.duration);
+    li.querySelector(".len").classList.toggle("num", !short);
+    li.querySelector(".kind").classList.add(kind(c));
     li.querySelector("bdi").textContent = c.file;
     li.querySelector(".size").textContent = c.size;
     const input = li.querySelector("input");
@@ -370,7 +400,7 @@ function render() {
     play.textContent = c.photo ? t("open") : "▶ " + t("play");
     play.title = thumb.title = t("playTip"); thumb.setAttribute("aria-label", t("playTip"));
     thumb.dataset.path = c.path; paint(thumb);
-    play.onclick = thumb.onclick = async () => fail(await api().play(c.path));
+    play.onclick = thumb.onclick = async () => { fail(await api().play(c.path)); check(); };
     [[up, "up"], [down, "down"], [del, "remove"]].forEach(([b, k]) => { b.title = t(k); b.setAttribute("aria-label", t(k)); });
     up.disabled = !i; down.disabled = i === clips.length - 1;
     up.onclick = () => move(i, i - 1); down.onclick = () => move(i, i + 1);
@@ -382,12 +412,12 @@ function render() {
     list.append(li);
     at += c.duration;
   });
-  loadThumbs();
+  showGone(); loadThumbs();
   $("files").hidden = !clips.length; $("empty").hidden = !!clips.length;
   $("photo-options").hidden = !clips.some(c => c.photo);
   $("size-box").hidden = !clips.some(c => !c.photo);
   if (!titleTouched) $("title").value = clips.length ? clips[0].title.slice(0, 100) : "";
-  refresh();
+  refresh(); check();
 }
 function move(from, to) {
   if (to < 0 || to >= clips.length || from === to) return;
@@ -404,9 +434,13 @@ async function addWith(call) {
   if (page !== "1") show("1");
   all("[data-pick]", b => { b.disabled = true; b.textContent = t("reading"); });
   try {
-    const got = await call(), name = c => c.file.toLowerCase(), have = new Set(clips.map(name)), found = [];
+    const got = await call(), name = c => c.file.toLowerCase();
+    await check();
+    const have = new Set(clips.map(name)), found = [];
     for (const clip of got.added) {
-      if (have.has(name(clip))) found.push(clip);
+      const lost = clips.filter(c => name(c) === name(clip) && gone.has(c.path));
+      if (lost.length) lost.forEach(c => Object.assign(c, clip, { title: c.title }));     // نفس الملف من مكانه الجديد
+      else if (have.has(name(clip))) found.push(clip);
       else { have.add(name(clip)); clips.push(clip); }
     }
     if (got.added.length || got.failed.length) duplicates(found);
@@ -459,10 +493,12 @@ async function follow(title, step, start) {
   } finally { busy = null; }
 }
 async function merge() {
+  if (await check()) { show("1"); return; }
   const job = await follow("merging", 2, () => api().merge(clips, $("title").value, options()));
   if (job.status !== "done") { show("2"); await update(); fail(job.error); return; }
   if (merged?.path !== job.result.path) guideAt = 0;
   merged = job.result;
+  await api().missing([]);        // خلص الدمج: نفك قفل الملفات الأصلية
   await update();
   $("file-name").textContent = merged.path.split(/[\\/]/).pop();
   $("file-size").textContent = merged.size > 1e9 ? (merged.size / 1e9).toFixed(1) + " GB" : Math.max(0.1, merged.size / 1e6).toFixed(1) + " MB";
@@ -514,7 +550,9 @@ function finished() {
 
 $("lang").onclick = async () => { lang = lang === "ar" ? "en" : "ar"; await api().set_language(lang); translate(); };
 all("[data-go]", b => b.onclick = () => b.dataset.go === "3" ? page !== "3" && merge() : show(b.dataset.go));
-$("go").onclick = () => page === "1" ? show("2") : merge();
+$("go").onclick = async () => page !== "1" ? merge() : await check() ? document.querySelector("main").scrollTop = 0 : show("2");
+$("gone-remove").onclick = () => { clips = clips.filter(c => !gone.has(c.path)); render(); check(); };
+setInterval(() => { if (window.ready && page === "1") check(); }, 3000);
 $("back").onclick = () => show(page === "3" ? "2" : "1");
 all("[data-pick]", b => b.onclick = () => addWith(() => api().pick_clips()));
 $("clear").onclick = () => { clips = []; titleTouched = false; $("failed").hidden = true; duplicates([]); render(); };
@@ -523,6 +561,10 @@ all("[data-sort]", b => b.onclick = () => {
   clips.sort(b.dataset.sort === "date" ? (a, c) => a.mtime - c.mtime : (a, c) => a.file.localeCompare(c.file, "ar", { numeric: true }));
   render();
 });
+/* السحب من برا نسخ دايما. بدونها بعض البرامج تعتبره نقل وتحذف الملف الأصلي */
+for (const k of ["dragenter", "dragover", "drop"]) window.addEventListener(k, e => {
+  if (e.dataTransfer?.types.includes("Files")) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }
+}, true);
 $("bar").onmouseleave = $("list").onmouseleave = () => highlight(-1);
 $("list").ondragover = e => e.preventDefault();
 $("title").oninput = () => { titleTouched = !!$("title").value; frame(); };

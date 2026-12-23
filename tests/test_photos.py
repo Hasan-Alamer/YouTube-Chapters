@@ -126,6 +126,61 @@ class Photos(unittest.TestCase):
         (self.dir / "v.mp4").unlink()
         self.assertIsNone(merger.thumbnail(gone))
 
+    def gif(self, name, colors, ms=100, size=(200, 120), **kw):
+        frames = [Image.new("RGBA", size, c) for c in colors]
+        frames[0].save(self.dir / name, save_all=True, append_images=frames[1:], duration=ms, disposal=2, **kw)
+        return merger.probe(self.dir / name)
+
+    def test_gif(self):
+        for kw in ({"loop": 0}, {}):        # القصير يتكرر، حتى لو الملف نفسه ما يتكرر
+            c = self.gif("s.gif", ["red", "lime", "blue", "white"], **kw)
+            self.assertTrue(c.gif and not c.photo)
+            self.assertAlmostEqual(c.duration, 3.2, delta=0.01)
+        self.assertAlmostEqual(self.gif("long.gif", ["red", "blue"], 2500).duration, 5, delta=0.01)
+        self.assertTrue(self.gif("one.gif", ["red"]).photo)
+        tiny = self.gif("tiny.gif", ["red", "blue"], size=(8, 8))
+        self.assertEqual((tiny.width, tiny.height), (8, 8))
+        make(self.dir / "v.mp4", "blue")
+        (self.dir / "v.mp4").rename(self.dir / "video.gif")
+        self.assertFalse(merger.probe(self.dir / "video.gif").gif)
+        self.assertEqual(Image.open(io.BytesIO(merger.thumbnail(c))).size, (180, 108))
+
+    def test_gif_merge(self):
+        slow = self.gif("a.gif", [(200, 64, 32), (30, 60, 200)], 500, loop=0)
+        clear = self.gif("c.gif", [(0, 0, 0, 0), (0, 0, 0, 0), (200, 64, 32)], [1000, 1000, 1500], loop=0)
+        make(self.dir / "v.mp4", "blue")
+        clips = [slow, clear, merger.probe(self.dir / "v.mp4")]
+        self.assertEqual(merger.pick_format(clips[:2])[:2], (1920, 1080))
+        out = self.dir / "o.mp4"
+        d = merger.Merger().merge(clips, out)
+        self.assertAlmostEqual(d[0], 3, delta=0.06)
+        self.assertAlmostEqual(merger.probe(out).duration, sum(c.duration for c in clips), delta=0.2)
+        for at, want in ((0.25, (200, 64, 32)), (0.75, (30, 60, 200)), (2.25, (200, 64, 32)), (2.75, (30, 60, 200)),
+                         (d[0] + 0.5, (255, 255, 255)), (d[0] + 3, (200, 64, 32))):
+            im = frame(out, at)
+            self.near(im.getpixel((im.width // 2, im.height // 2)), want, 6)
+
+    def test_guard(self):
+        """الملف في القائمة ما ينحذف ولا مجلده، وينقرأ عادي، وبعد ما ينشال ينحذف."""
+        import app
+        folder = self.dir / "مجلد"
+        folder.mkdir()
+        one, two = folder / "a.png", folder / "b.png"
+        for p in (one, two):
+            framed(100, 80).save(p)
+        api = app.Api()
+        api.add_paths([str(one), str(two)])
+        self.assertEqual(api.missing([str(one), str(two)]), [])
+        for act in (one.unlink, two.unlink, lambda: folder.rename(self.dir / "x")):
+            self.assertRaises(PermissionError, act)
+        self.assertEqual(merger.probe(one).width, 100)
+        api.missing([str(two)])
+        one.unlink()
+        self.assertRaises(PermissionError, two.unlink)
+        self.assertEqual(api.missing([str(one), str(two)]), [str(one)])
+        api.missing([])
+        folder.rename(self.dir / "x")
+
     def test_broken_photo(self):
         good = io.BytesIO()
         framed(800, 600).save(good, "JPEG")
